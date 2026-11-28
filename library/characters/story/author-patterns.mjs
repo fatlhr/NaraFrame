@@ -4,10 +4,16 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  breathCycle,
+  headTorsoLeadLag,
+  twoArmCounterbalance,
+} from "../../motion/follow-through.mjs";
 import { DEFAULT_COLORS, posedPoint, rigLayers, turnTo } from "./rig.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const VERSION = "0.2.0";
+const FOLLOW_VERSION = "0.3.0";
 
 const NEW_ASSETS = [
   ["phone", "Phone body"],
@@ -362,6 +368,122 @@ const porchLight = () => {
   };
 };
 
+/** Standing in a doorway with parameterized breath, head/torso lead-lag and two-arm counterbalance. */
+const porchGlance = () => {
+  const scale = 1;
+  const rig = rigLayers({
+    id: "kid",
+    x: 420,
+    y: 860,
+    scale,
+    pose: "stand",
+    extraForeF: ["kid-phone", "kid-screen"],
+  });
+  const lamp = { x: 520, y: 640, width: 100, height: 150 };
+  const layers = [
+    rect("night", { x: 0, y: 0, width: 1080, height: 1920 }, "#161A28", 0),
+    rect("wall", { x: 0, y: 0, width: 760, height: 1660 }, "#2C3147", 1),
+    rect("ground", { x: 0, y: 1640, width: 1080, height: 280 }, "#20243A", 1),
+    image("door", "door", { x: 90, y: 1000, width: 330, height: 660 }, 2),
+    image("lamp", "porch-lamp", lamp, 3),
+    image(
+      "glow",
+      "glow-warm",
+      { x: lamp.x + 50 - 500, y: lamp.y + 90 - 500, width: 1000, height: 1000 },
+      4,
+    ),
+    ...rig.layers,
+    ...handPhone("kid", rig.place, scale, "screen-lit"),
+  ];
+  const leadLag = headTorsoLeadLag({
+    torsoId: "kid-upper",
+    headId: "kid-head",
+    prefix: "glance",
+    fps: 30,
+    startFrame: 24,
+    durationFrames: 12,
+    lagFrames: 3,
+    torsoToDeg: turnTo(layers, "kid-upper", 8),
+    headToDeg: turnTo(layers, "kid-head", -12),
+    torsoSettleDeg: turnTo(layers, "kid-upper", 5),
+    headSettleDeg: turnTo(layers, "kid-head", -8),
+    settleFrames: 8,
+  });
+  const balance = twoArmCounterbalance({
+    nearArmId: "kid-arm-n",
+    nearForeId: "kid-fore-n",
+    farArmId: "kid-arm-f",
+    farForeId: "kid-fore-f",
+    prefix: "reach",
+    fps: 30,
+    startFrame: 24,
+    durationFrames: 12,
+    lagFrames: 2,
+    nearArmDeg: turnTo(layers, "kid-arm-n", -84),
+    nearForeDeg: turnTo(layers, "kid-fore-n", -10),
+    farArmDeg: turnTo(layers, "kid-arm-f", 18),
+    farForeDeg: turnTo(layers, "kid-fore-f", -24),
+  });
+  const template = {
+    id: "porch-glance",
+    narrativeRole: "context",
+    durationMs: 3600,
+    visual: { type: "composition", layers },
+    beats: [
+      breathCycle({
+        targetId: "kid-upper",
+        id: "breath",
+        startMs: 0,
+        durationMs: 1200,
+        intervalMs: 1400,
+        untilMs: 3600,
+        scale: 1.025,
+      }),
+      {
+        id: "lamp-on",
+        targetId: "lamp",
+        action: "swap",
+        startMs: 500,
+        durationMs: 100,
+        params: { assetId: "lamp-on" },
+      },
+      {
+        id: "light",
+        targetId: "glow",
+        action: "reveal",
+        startMs: 500,
+        durationMs: 300,
+        params: { direction: "up", distance: 0, easingPreset: "snappy" },
+      },
+      ...leadLag.beats,
+      ...balance.beats,
+    ],
+    transition: { type: "cut" },
+    note: "Feet stay planted and the lit phone stays in the far hand while torso leads, head follows with lag, and the arms counterbalance.",
+  };
+  return {
+    id: "porch-glance",
+    version: FOLLOW_VERSION,
+    description:
+      "A standing faceless figure in a night doorway with parameterized breathing, torso-led lean with head follow-through, and two-arm counterbalance while keeping the phone locked in the far hand.",
+    parameters: {
+      breath: {
+        type: "number",
+        pointers: ["/beats/0/params/scale"],
+        description:
+          "Upper-body breathing scale in [1, 2]; set 1 to disable breathing, default 1.025.",
+      },
+      note: {
+        type: "string",
+        pointers: ["/note"],
+        description: "Shot continuity note.",
+      },
+      ...colorParameters(layers, "kid"),
+    },
+    template,
+  };
+};
+
 const catalogPath = join(here, "catalog.json");
 const catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
 const sha = (file) =>
@@ -371,7 +493,7 @@ const sha = (file) =>
 const keptAssets = catalog.assets.filter(
   (asset) => !NEW_ASSETS.some(([id]) => id === asset.id),
 );
-catalog.version = VERSION;
+catalog.version = FOLLOW_VERSION;
 catalog.assets = [
   ...keptAssets,
   ...NEW_ASSETS.map(([id, source]) => ({
@@ -389,9 +511,13 @@ catalog.assets = [
   })),
 ];
 catalog.patterns = [
-  ...catalog.patterns.filter((pattern) => pattern.version !== VERSION),
+  ...catalog.patterns.filter(
+    (pattern) =>
+      pattern.version !== VERSION && pattern.version !== FOLLOW_VERSION,
+  ),
   phoneGlow(),
   porchLight(),
+  porchGlance(),
 ];
 writeFileSync(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`);
 console.log(

@@ -182,7 +182,7 @@ describe("offline engine distribution", () => {
     expect(result.success).toBe(true);
     expect(result.data.catalog).toMatchObject({
       id: "story",
-      version: "0.2.0",
+      version: "0.3.0",
       patterns: [
         { id: "note-gust", version: "0.1.0" },
         { id: "note-catch", version: "0.1.0" },
@@ -190,6 +190,7 @@ describe("offline engine distribution", () => {
         { id: "puddle-cross", version: "0.1.0" },
         { id: "phone-glow", version: "0.2.0" },
         { id: "porch-light", version: "0.2.0" },
+        { id: "porch-glance", version: "0.3.0" },
       ],
       assets: expect.arrayContaining([
         expect.objectContaining({ id: "wind-note" }),
